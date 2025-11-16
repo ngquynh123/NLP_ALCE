@@ -45,6 +45,15 @@ class LLM:
             # To keep track of how much the API costs
             self.prompt_tokens = 0
             self.completion_tokens = 0
+        elif args.lm_studio:
+            # For LM Studio local API
+            import openai
+            openai.api_base = args.lm_studio_url
+            openai.api_key = "not-needed"  # LM Studio doesn't require API key
+            
+            self.tokenizer = AutoTokenizer.from_pretrained("gpt2", fast_tokenizer=False)
+            self.prompt_tokens = 0
+            self.completion_tokens = 0
         else:
             self.model, self.tokenizer = load_model(args.model)
         
@@ -63,8 +72,8 @@ class LLM:
             self.fewer_than_50 += 1
             logger.warning("The model can at most generate < 50 tokens. If this happens too many times, it is suggested to make the prompt shorter")
 
-        if args.openai_api:
-            use_chat_api = ("turbo" in args.model and not args.azure) or ("gpt-4" in args.model and args.azure)
+        if args.openai_api or args.lm_studio:
+            use_chat_api = ("turbo" in args.model and not args.azure) or ("gpt-4" in args.model and args.azure) or args.lm_studio
             if use_chat_api:
                 # For chat API, we need to convert text prompts to chat prompts
                 prompt = [
@@ -82,7 +91,7 @@ class LLM:
                     try:
                         response = openai.ChatCompletion.create(
                             engine=deploy_name if args.azure else None,
-                            model=args.model,
+                            model=args.model if not args.lm_studio else "local-model",
                             messages=prompt,
                             temperature=args.temperature,
                             max_tokens=max_tokens,
@@ -92,7 +101,7 @@ class LLM:
                         is_ok = True
                     except Exception as error:
                         if retry_count <= 5:
-                            logger.warning(f"OpenAI API retry for {retry_count} times ({error})")
+                            logger.warning(f"API retry for {retry_count} times ({error})")
                             continue
                         print(error)
                         import pdb; pdb.set_trace()
@@ -190,6 +199,8 @@ def main():
     parser.add_argument("--model", type=str, help="Model to use")
     parser.add_argument("--openai_api", type=bool, default=False, help="Whether to use OpenAI API")
     parser.add_argument("--azure", action="store_true", default=False, help="Azure openai API")
+    parser.add_argument("--lm_studio", action="store_true", default=False, help="Whether to use LM Studio local API")
+    parser.add_argument("--lm_studio_url", type=str, default="http://localhost:1234/v1", help="LM Studio API URL")
 
     # Decoding
     parser.add_argument("--temperature", type=float, default=0.5, help="Temperature for decoding")
@@ -214,7 +225,7 @@ def main():
 
     # Load config
     args = parser.parse_args()
-    config = yaml.safe_load(open(args.config)) if args.config is not None else {}
+    config = yaml.safe_load(open(args.config, encoding="utf-8")) if args.config is not None else {}
     parser.set_defaults(**config)
     args = parser.parse_args()
     for k in args.__dict__:
@@ -246,8 +257,8 @@ def main():
     np.random.seed(args.seed)
 
     # Load data
-    prompt_data = json.load(open(args.prompt_file))
-    eval_data = json.load(open(args.eval_file))
+    prompt_data = json.load(open(args.prompt_file,encoding="utf-8"))
+    eval_data = json.load(open(args.eval_file, encoding="utf-8"))
 
     # Generate the demonstration part
     head_prompt = ""

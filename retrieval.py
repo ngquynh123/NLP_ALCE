@@ -107,7 +107,7 @@ if __name__ == "__main__":
     parser.add_argument("--output_file", type=str, default=None, help="same format as the data file but with the retrieved docs.")
     args = parser.parse_args()
 
-    with open(args.data_file) as f:
+    with open(args.data_file, encoding='utf-8') as f:
         data = json.load(f)
 
     if args.retriever == "bm25":
@@ -117,5 +117,5 @@ if __name__ == "__main__":
     else:
         raise NotImplementedError
 
-    with open(args.output_file, "w") as f:
+    with open(args.output_file, "w", encoding='utf-8') as f:
         json.dump(data, f, indent=4)
